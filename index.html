@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>SRMOH v6 - 클라이언트 (조작하는 PC)</title>
+<title>SRMOH v7 - 클라이언트 (조작하는 PC)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
@@ -166,7 +166,7 @@
     화질 제한 <b id="hQlr">-</b><br>
     소리 <b id="hAud">-</b><br>
     추정 화면 지연 <b id="hTot">-</b><br>
-    <span style="color:#888">SRMOH v6</span>
+    <span style="color:#888">SRMOH v7</span>
   </div>
 </div>
 <script>
@@ -409,14 +409,20 @@ async function connect(){
   sid = hex(crypto.getRandomValues(new Uint8Array(8)));
   // 1) 호스트에 인사 → 호스트 정보(내장 중계 서버 주소) 받기. 호스트가 켜져 있는지도 여기서 확인됨
   hostInfo = null;
-  for (let i = 0; !hostInfo; i++){
+  // 자동으로 계속 다시 시도하지 않음: 공개 신호 서버 사용량은 [접속]을 누를 때만 씀 (메시지 유실 대비로 3번까지만)
+  let sendErr = '';
+  for (let i = 0; !hostInfo && i < 3; i++){
     if (my !== connId) return;
-    $('st').textContent = i < 4 ? '호스트 찾는 중...' : '호스트 응답 없음: 호스트에서 송출 중인지, 방 이름·비밀번호가 같은지 확인하세요 (계속 시도 중)';
-    try { await sigSend(keys.topic, await seal(keys.key, {t:'hello', sid, ts: Date.now()})); }
-    catch (e) { $('st').textContent = '신호 전송 실패: ' + e.message; }
-    for (let w = 0; w < (i < 4 ? 20 : 60) && !hostInfo && my === connId; w++) await sleep(100);
+    $('st').textContent = '호스트 찾는 중...';
+    try { await sigSend(keys.topic, await seal(keys.key, {t:'hello', sid, ts: Date.now()})); sendErr = ''; }
+    catch (e) { sendErr = e.message; $('st').textContent = '신호 전송 실패: ' + e.message; }
+    for (let w = 0; w < 20 && !hostInfo && my === connId; w++) await sleep(100);
   }
   if (my !== connId) return;
+  if (!hostInfo){
+    $('st').textContent = (sendErr ? '신호 전송 실패: ' + sendErr : '호스트 응답 없음: 호스트에서 송출 중인지, 방 이름·비밀번호가 같은지 확인하세요') + ' · [접속]을 눌러 다시 연결하세요';
+    return;
+  }
   // 1.5) 고속 경로: 영상·입력은 WebTransport로 에이전트와 직접. WebRTC는 소리·클립보드·파일만 (안 되면 WebRTC가 영상까지)
   connPath = $('path').value;
   if (await fastUsable()){
@@ -454,11 +460,8 @@ async function connect(){
     if (pc !== me) return;
     const s = me.connectionState;
     if (s === 'connected'){ $('st').textContent = controlling ? '조작 중' : '연결됨 · "조작 시작"을 누르세요'; }
-    else if (s === 'failed'){ $('st').textContent = '연결 실패 · 다시 연결 중...'; setTimeout(() => pc === me && connect(), 1000); }
-    else if (s === 'disconnected'){
-      $('st').textContent = '연결 불안정...';
-      setTimeout(() => { if (pc === me && me.connectionState === 'disconnected') connect(); }, 4000);
-    }
+    else if (s === 'failed') $('st').textContent = '연결 실패 · [접속]을 눌러 다시 연결하세요';
+    else if (s === 'disconnected') $('st').textContent = '연결 불안정 · 계속 끊겨 있으면 [접속]을 눌러 다시 연결하세요';
   };
   connCodec = $('codec').value;
   await me.setLocalDescription(await me.createOffer());
@@ -470,8 +473,9 @@ async function connect(){
   const send = async () => {   // 호스트가 응답할 때까지 같은 요청을 다시 보냄 (호스트는 같은 요청을 한 번만 처리)
     if (pc !== me || me.remoteDescription) return;
     $('st').textContent = '호스트에 접속 요청 중...';
+    if (tries++ >= 3){ $('st').textContent = '호스트가 접속 요청에 답하지 않아요 · [접속]을 눌러 다시 연결하세요'; return; }
     try { await sigSend(keys.topic, text); } catch (e) { $('st').textContent = '신호 전송 실패: ' + e.message; }
-    setTimeout(send, tries++ < 5 ? 2000 : 6000);
+    setTimeout(send, 2000);
   };
   send();
 }
@@ -546,7 +550,7 @@ async function fastOpen(info){
   const lost = () => {
     if (fast !== F) return;   // 우리가 닫은 것
     fastClose(F);   // 다시 연결할 때 고속 경로부터 다시 시도 (안 열리면 그때 기존 경로)
-    if (joined){ hint('고속 경로가 끊겼어요 → 다시 연결해요', 3000); connect(); }
+    if (joined){ hint('고속 경로가 끊겼어요 · [접속]을 눌러 다시 연결하세요', 8000); $('st').textContent = '고속 경로 끊김 · [접속]을 눌러 다시 연결하세요'; }
   };
   wt.closed.then(lost, lost);
   return F;
