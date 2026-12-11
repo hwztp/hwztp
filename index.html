@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>SRMOH v5 - 클라이언트 (조작하는 PC)</title>
+<title>SRMOH v6 - 클라이언트 (조작하는 PC)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
@@ -166,7 +166,7 @@
     화질 제한 <b id="hQlr">-</b><br>
     소리 <b id="hAud">-</b><br>
     추정 화면 지연 <b id="hTot">-</b><br>
-    <span style="color:#888">SRMOH v5</span>
+    <span style="color:#888">SRMOH v6</span>
   </div>
 </div>
 <script>
@@ -199,7 +199,8 @@ async function unseal(key, txt){
   } catch { return null; }
 }
 // 신호는 ntfy.sh + 공개 MQTT 두 곳에 동시에 보내고 받음: 한 곳이 막히거나 장애여도 접속됨 (같은 메시지는 한 번만 처리)
-const MQTT = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+// shiftr.io는 일반 HTTPS 포트(443)라 MQTT 포트(8084·8884)를 막는 망에서도 됨 (공개 계정 public/public)
+const MQTT = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://public.cloud.shiftr.io'];
 let sigLinks = [], sigWt = null, wtCache = null, curRoom = '';
 // 고속 경로 직통 신호: 전에 붙었던 호스트의 접속 정보(주소·인증서 해시·토큰)를 기억해 두고, 공개 서버 없이 호스트 에이전트와 바로 주고받음
 function wtSigLink(info, onText){
@@ -265,7 +266,9 @@ function mqttLink(url, topic, onText){
     let buf = new Uint8Array(0), ping = 0;
     const ws = L.ws = new WebSocket(url, 'mqtt');
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => ws.send(mqPacket(0x10, [...mqStr('MQTT'), 4, 2, 0, 60, ...mqStr('rmoh' + Math.random().toString(36).slice(2, 12))]));
+    ws.onopen = () => ws.send(mqPacket(0x10, url.includes('shiftr.io')
+      ? [...mqStr('MQTT'), 4, 0xC2, 0, 60, ...mqStr('rmoh' + Math.random().toString(36).slice(2, 12)), ...mqStr('public'), ...mqStr('public')]
+      : [...mqStr('MQTT'), 4, 2, 0, 60, ...mqStr('rmoh' + Math.random().toString(36).slice(2, 12))]));
     ws.onmessage = e => {
       const a = new Uint8Array(e.data), b = new Uint8Array(buf.length + a.length);
       b.set(buf); b.set(a, buf.length); buf = b;
