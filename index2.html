@@ -507,9 +507,6 @@ function closePc(){ if (pc){ try { pc.close(); } catch {} } pc = dcC = dcM = dcF
 // ---------- 고속 경로: WebTransport 데이터그램 → FEC 복구 → WebCodecs(H.264) → 캔버스 ----------
 // 호스트 fast_stream.py와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
 const VH = 16, VCH = 1000, VCODEC = 'avc1.64002a';
-// 시험용 ?dec=2560x1440&sl=5 : Chromium 112는 디코더 스레드 수를 codedWidth×codedHeight로 정함(값 없으면 720p 가정 → 2개).
-// 실제보다 큰 값을 넘겨 스레드를 늘리고, 호스트 슬라이스 수(sl)를 스레드 수에 맞춤. 값이 없으면 예전과 같음
-const QS = new URLSearchParams(location.search), DEC = (QS.get('dec') || '').match(/^(\d{3,4})x(\d{3,4})$/), SL = Math.min(8, Math.max(0, parseInt(QS.get('sl')) || 0));
 const cv = $('cv'), cx = cv.getContext('2d', {alpha: false, desynchronized: true});   // desynchronized: 화면 합성을 덜 기다림 (지원하는 곳만)
 let fast = null, fastFailAt = 0, connPath = '', fastW = 0, fastH = 0;
 const fv = $('fv');
@@ -635,8 +632,7 @@ function fastDecode(F, data, key, ts){
       return;
     }
     F.dec = new VideoDecoder({output: fr => fastDraw(F, fr), error: () => { F.dec = null; }});
-    F.dec.configure({codec: VCODEC, optimizeForLatency: true, hardwareAcceleration: F.hw || 'no-preference',
-                     ...(DEC ? {codedWidth: +DEC[1], codedHeight: +DEC[2]} : {})});
+    F.dec.configure({codec: VCODEC, optimizeForLatency: true, hardwareAcceleration: F.hw || 'no-preference'});
   }
   const id = ++F.cn;
   if (F.pend.size > 120) F.pend.clear();
@@ -682,8 +678,7 @@ function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보�
     try { F.dec && F.dec.close(); } catch {}
     F.dec = null; F.pend.clear(); F.kfAt = 0;
   }
-  $('hCodec').textContent = 'H264 · WebCodecs(' + ({'prefer-software': '소프트웨어', 'prefer-hardware': '하드웨어'}[F.hw] || '자동') + ') ← NVENC'
-                           + (DEC || SL ? ` · 시험 ${DEC ? DEC[1] + '×' + DEC[2] : '-'} / 조각 ${SL || 4}` : '');
+  $('hCodec').textContent = 'H264 · WebCodecs(' + ({'prefer-software': '소프트웨어', 'prefer-hardware': '하드웨어'}[F.hw] || '자동') + ') ← NVENC';
   $('hRes').textContent = fastW + '×' + fastH; $('hFps').textContent = Math.round(fps);
   $('hBit').textContent = (kbps >= 1000 ? (kbps / 1000).toFixed(1) + ' Mbps' : Math.round(kbps) + ' kbps')
                           + (F.srv.br ? ` (목표 ${(F.srv.br / 1000).toFixed(1)}${F.srv.auto ? ' 자동' : ''})` : '');
@@ -769,7 +764,7 @@ $('setBtn').onclick = () => { $('set').classList.toggle('open'); $('files').clas
 function cfgObj(){
   const dpr = window.devicePixelRatio || 1;
   return {br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
-          vw: Math.round(stage.clientWidth * dpr), vh: Math.round(stage.clientHeight * dpr), ...(SL ? {sl: SL} : {})};
+          vw: Math.round(stage.clientWidth * dpr), vh: Math.round(stage.clientHeight * dpr)};
 }
 function sendCfg(){ sendC({t:'cfg', ...cfgObj()}); }
 let rsTimer = 0;   // "창 크기에 맞춤"이면 창 크기가 바뀔 때 호스트 해상도도 맞춤
