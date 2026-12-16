@@ -1,0 +1,77 @@
+/* SRMOH v10 모바일 전용 — 모든 규칙은 html.m 아래 (PC에는 이 파일 자체를 불러오지 않음) */
+html.m, html.m body{height:100dvh;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html.m input, html.m textarea, html.m select{-webkit-user-select:text;user-select:text}
+html.m button{touch-action:manipulation}
+
+/* 접속 전: 상단 바를 손가락용으로 크게, PC 전용 항목 숨김 */
+html.m #bar{margin:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left))}
+html.m #bar input, html.m #bar select, html.m #bar>button{min-height:44px;font-size:16px}
+html.m #ctl, html.m #fileBtn, html.m #bar .grp:has(#cmode), html.m #setBtn{display:none}
+html.m.mj #bar{display:none}
+html.m.mj.mlost #bar{display:flex}
+html.m.mj.mlost #mTb, html.m.mj.mlost #mMini.show{display:none}
+html.m #hud{display:none}
+
+/* 원격 화면: 남는 공간 전부, 브라우저 터치 동작 없음 */
+html.m #stage{touch-action:none}
+html.m #mLayer{position:absolute;inset:0;z-index:3;touch-action:none}
+html.m #vid, html.m #cv, html.m #fv{transform-origin:0 0;transform:var(--mz,none)}
+
+/* 상단 도구 막대 */
+html.m #mTb{position:fixed;z-index:30;top:calc(6px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));right:calc(6px + env(safe-area-inset-right));
+  display:none;flex-wrap:wrap;align-items:center;gap:6px;padding:3px;border-radius:16px;touch-action:none;
+  background:rgba(5,6,8,.62);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+html.m.mj #mTb{display:flex}
+html.m.mj #mTb.fold{display:none}
+html.m #mTb button, html.m #mMini, html.m #mSet button, html.m #mGuide button{min-width:44px;min-height:44px;padding:0 10px;border-radius:12px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#f8fafc;font-size:17px}
+html.m #mTb button.on{background:rgba(56,189,248,.35);border-color:rgba(125,211,252,.7)}
+html.m #mModeB{font-size:14px}
+html.m #mStat{flex:1 0 100%;min-width:0;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.m #mMini{position:fixed;z-index:30;top:calc(6px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));display:none;opacity:.7;
+  border-width:2px}
+html.m.mj #mMini.show{display:block}
+html.m .s-ok{color:#4ade80} html.m .s-wait{color:#fbbf24} html.m .s-bad{color:#f87171} html.m .s-idle{color:#94a3b8}
+html.m #mMini.s-ok{border-color:#4ade80} html.m #mMini.s-wait{border-color:#fbbf24} html.m #mMini.s-bad{border-color:#f87171}
+
+/* 설정창·안내 */
+html.m #mSet, html.m #mGuide{position:fixed;z-index:40;display:none;box-sizing:border-box;overflow:auto;touch-action:pan-y;
+  top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:14px 16px;border-radius:18px;
+  background:rgba(11,12,16,.94);border:1px solid rgba(255,255,255,.12);font-size:15px}
+html.m #mSet.open, html.m #mGuide.open{display:block}
+html.m #mSet .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+html.m #mSpd{flex:1;min-width:140px;height:32px}
+html.m #mGuide{top:50%;transform:translate(-50%,-50%)}
+html.m #mGuide h3{margin:0 0 8px} html.m #mGuide li{margin:6px 0;line-height:1.5;font-weight:400} html.m #mGuide li b{font-weight:700}
+html.m #set{top:calc(64px + env(safe-area-inset-top));max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));touch-action:pan-y;z-index:41}
+
+/* 키보드 */
+html.m #mKbIn{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;resize:none;z-index:-1}
+html.m #mKeys{position:fixed;z-index:35;left:0;right:0;bottom:var(--kbB,0px);display:none;flex-wrap:wrap;justify-content:center;gap:6px;touch-action:none;
+  padding:6px calc(6px + env(safe-area-inset-right)) 6px calc(6px + env(safe-area-inset-left));background:rgba(5,6,8,.82);border-top:1px solid rgba(255,255,255,.12)}
+html.m #mKeys.open{display:flex}
+html.m #mKeys button{flex:1 0 64px;max-width:96px;min-height:44px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#f8fafc;font-size:15px}
+html.m #mKeys button.on{background:rgba(56,189,248,.45);border-color:#7dd3fc}
+html.m #mPre{position:fixed;z-index:36;left:50%;transform:translateX(-50%);bottom:calc(var(--kbB,0px) + 120px);display:none;padding:6px 14px;border-radius:999px;
+  background:rgba(5,6,8,.85);border:1px solid rgba(56,189,248,.4);font-size:18px}
+html.m #mPre.show{display:block}
+
+/* 게임 버튼 */
+html.m #mGame{position:fixed;inset:0;z-index:20;display:none;pointer-events:none}
+html.m #mGame.open{display:block}
+html.m #mGame .gb{position:absolute;box-sizing:border-box;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;
+  border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.55);color:#fff;font-size:18px;font-weight:800}
+html.m #mGame .gb.on{background:rgba(56,189,248,.55);border-color:#7dd3fc}
+html.m #mGame .gb.joy{background:rgba(255,255,255,.1)}
+html.m #mGame .knob{width:40%;height:40%;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
+html.m #mGame.edit .gb{outline:2px dashed rgba(251,191,36,.7)}
+html.m #mGame.edit .gb.sel{outline:3px solid #fbbf24}
+html.m #mGEd{position:fixed;z-index:42;display:none;box-sizing:border-box;overflow:auto;touch-action:pan-y;left:50%;transform:translateX(-50%);
+  bottom:calc(8px + env(safe-area-inset-bottom));width:min(460px,calc(100vw - 16px));max-height:45dvh;padding:10px 12px;border-radius:16px;
+  background:rgba(11,12,16,.92);border:1px solid rgba(255,255,255,.12);font-size:14px}
+html.m #mGEd.open{display:block}
+html.m #mGEd .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+html.m #mGEd button{min-width:44px;min-height:44px;padding:0 10px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#f8fafc}
+html.m #mGEd input[type=range]{flex:1;min-width:90px;height:32px}
+html.m #mGEd select, html.m #mGEd input:not([type]){min-height:40px}
