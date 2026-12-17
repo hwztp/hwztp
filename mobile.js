@@ -1,4 +1,4 @@
-// SRMOH v10 모바일 조작 — 터치 기기에서만 불러옴 (index10.html 맨 아래 판별 스크립트).
+// SRMOH v10 모바일 조작 — 터치 기기에서만 불러옴 (index.html 맨 아래 판별 스크립트).
 // index의 전역(sendC, sendM, seq, tot, fast, fastW, fastH, vid, stage, joined, dcC, $)을 그대로 씀.
 // PC 입력 처리(controlling)는 건드리지 않음 → 계속 꺼진 채.
 (() => {
