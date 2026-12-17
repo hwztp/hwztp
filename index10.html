@@ -573,7 +573,7 @@ async function fastCtrl(F, r){   // 호스트 에이전트 → 이 PC: pong(+서
     const lines = buf.split('\n'); buf = lines.pop();
     for (const ln of lines){
       let m; try { m = JSON.parse(ln); } catch { continue; }
-      if (m.t === 'fs'){ F.srv = m; continue; }
+      if (m.t === 'fs'){ m.dd = F.srv && typeof F.srv.drops === 'number' ? Math.max(0, m.drops - F.srv.drops) : 0; F.srv = m; continue; }   // drops는 누적, dd = 지난 1초
       if (m.t === 'pong' && typeof m.sv === 'number' && typeof m.ts === 'number'){   // 시계 맞추기: 왕복이 가장 짧았던 측정을 믿음
         const rtt = performance.now() - m.ts;
         if (rtt <= F.offRtt * 1.2){ F.offRtt = Math.min(F.offRtt, rtt); F.off = m.sv - (Date.now() - rtt / 2); }
@@ -689,8 +689,8 @@ function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보�
   $('hJb').textContent = `${F.gw ? 'video 표시' : '캔버스 그리기'} ${out ? (d('drawMs') / out).toFixed(1) : '-'} ms · 밀려서 버림 ${d('skip')}`; $('hDec').textContent = ms(dec);
   const k = F.srv.kin;   // 진단: 키가 호스트에 도착하기까지 (클라이언트→호스트 편도, 지난 1초)
   if (k && k[0]) $('hRtt').textContent = `${$('hRtt').textContent.split(' · 키')[0]} · 키 도착 평균 ${Math.round(k[1] / k[0])} / 최대 ${Math.round(k[2])} ms · 스트림이 먼저 ${k[3]}/${k[0]}`;
-  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = F.srv.drops ? '호스트 대기열 버림 ' + F.srv.drops : '없음';
-  $('hQlr').className = F.srv.drops ? 'bad' : '';
+  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = (F.srv.dd ? '호스트 대기열 버림 ' + F.srv.dd + '/초' : '없음') + (F.srv.drops ? ` (누적 ${F.srv.drops})` : '');
+  $('hQlr').className = F.srv.dd ? 'bad' : '';
   if (lat != null){
     const frame = 1000 / +$('fps').value;   // 캡처 대기(반 프레임) + 인코딩(약 3ms, 측정 안 함) + 측정값 + 화면 표시(반 프레임)
     const total = frame / 2 + 3 + lat + frame / 2;
