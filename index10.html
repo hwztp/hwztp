@@ -507,7 +507,7 @@ function outLevel(){   // 실제로 스피커 쪽으로 나가는 소리 크기 
 function closePc(){ if (pc){ try { pc.close(); } catch {} } pc = dcC = dcM = dcF = null; fastClose(fast); }
 
 // ---------- 고속 경로: WebTransport 데이터그램 → FEC 복구 → WebCodecs(H.264) → 캔버스 ----------
-// 호스트 fast_stream.py와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
+// 호스트 video/fec.h와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
 const VH = 16, VCH = 1000, VCODEC = 'avc1.64002a';
 const cv = $('cv'), cx = cv.getContext('2d', {alpha: false, desynchronized: true});   // desynchronized: 화면 합성을 덜 기다림 (지원하는 곳만)
 let fast = null, fastFailAt = 0, connPath = '', fastW = 0, fastH = 0;
@@ -1092,7 +1092,7 @@ setInterval(() => {
 }, 1000);
 </script>
 <script>
-// ===== v10: 기기 판별 — 모바일(주 입력이 터치)일 때만 모바일 파일을 불러옴. PC는 요청조차 안 함 =====
+// ===== 기기 판별 — 모바일(주 입력이 터치)일 때만 모바일 파일을 불러옴. PC는 요청조차 안 함 =====
 (() => {
   let dev = 'auto';
   try { dev = localStorage.getItem('rc_dev') || 'auto'; } catch {}
