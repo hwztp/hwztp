@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>SRMOH v7 - 클라이언트 (조작하는 PC)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SRMOH v10 - 클라이언트 (조작하는 PC)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
@@ -104,6 +105,7 @@
   <span id="stat"><span id="st">대기 중</span> <span id="lat"></span></span>
 </div>
 <div id="set">
+  <div class="row"><b>기기 모드</b> <select id="devMode"><option value="auto">자동</option><option value="pc">PC</option><option value="mobile">모바일</option></select></div>
   <label class="row"><input type="checkbox" id="hudOn" checked> <b>상태 표시 (오른쪽 아래)</b></label>
   <div class="row"><b>화질 방식</b>
     <select id="qmode"><option value="detail">선명 (글자·작업용)</option><option value="motion">부드러움 (게임·영상용)</option></select>
@@ -166,7 +168,7 @@
     화질 제한 <b id="hQlr">-</b><br>
     소리 <b id="hAud">-</b><br>
     추정 화면 지연 <b id="hTot">-</b><br>
-    <span style="color:#888">SRMOH v7</span>
+    <span style="color:#888">SRMOH v10</span>
   </div>
 </div>
 <script>
@@ -505,7 +507,7 @@ function outLevel(){   // 실제로 스피커 쪽으로 나가는 소리 크기 
 function closePc(){ if (pc){ try { pc.close(); } catch {} } pc = dcC = dcM = dcF = null; fastClose(fast); }
 
 // ---------- 고속 경로: WebTransport 데이터그램 → FEC 복구 → WebCodecs(H.264) → 캔버스 ----------
-// 호스트 fast_stream.py와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
+// 호스트 video/fec.h와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
 const VH = 16, VCH = 1000, VCODEC = 'avc1.64002a';
 const cv = $('cv'), cx = cv.getContext('2d', {alpha: false, desynchronized: true});   // desynchronized: 화면 합성을 덜 기다림 (지원하는 곳만)
 let fast = null, fastFailAt = 0, connPath = '', fastW = 0, fastH = 0;
@@ -571,7 +573,7 @@ async function fastCtrl(F, r){   // 호스트 에이전트 → 이 PC: pong(+서
     const lines = buf.split('\n'); buf = lines.pop();
     for (const ln of lines){
       let m; try { m = JSON.parse(ln); } catch { continue; }
-      if (m.t === 'fs'){ F.srv = m; continue; }
+      if (m.t === 'fs'){ m.dd = F.srv && typeof F.srv.drops === 'number' ? Math.max(0, m.drops - F.srv.drops) : 0; F.srv = m; continue; }   // drops는 누적, dd = 지난 1초
       if (m.t === 'pong' && typeof m.sv === 'number' && typeof m.ts === 'number'){   // 시계 맞추기: 왕복이 가장 짧았던 측정을 믿음
         const rtt = performance.now() - m.ts;
         if (rtt <= F.offRtt * 1.2){ F.offRtt = Math.min(F.offRtt, rtt); F.off = m.sv - (Date.now() - rtt / 2); }
@@ -687,8 +689,8 @@ function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보�
   $('hJb').textContent = `${F.gw ? 'video 표시' : '캔버스 그리기'} ${out ? (d('drawMs') / out).toFixed(1) : '-'} ms · 밀려서 버림 ${d('skip')}`; $('hDec').textContent = ms(dec);
   const k = F.srv.kin;   // 진단: 키가 호스트에 도착하기까지 (클라이언트→호스트 편도, 지난 1초)
   if (k && k[0]) $('hRtt').textContent = `${$('hRtt').textContent.split(' · 키')[0]} · 키 도착 평균 ${Math.round(k[1] / k[0])} / 최대 ${Math.round(k[2])} ms · 스트림이 먼저 ${k[3]}/${k[0]}`;
-  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = F.srv.drops ? '호스트 대기열 버림 ' + F.srv.drops : '없음';
-  $('hQlr').className = F.srv.drops ? 'bad' : '';
+  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = (F.srv.dd ? '호스트 대기열 버림 ' + F.srv.dd + '/초' : '없음') + (F.srv.drops ? ` (누적 ${F.srv.drops})` : '');
+  $('hQlr').className = F.srv.dd ? 'bad' : '';
   if (lat != null){
     const frame = 1000 / +$('fps').value;   // 캡처 대기(반 프레임) + 인코딩(약 3ms, 측정 안 함) + 측정값 + 화면 표시(반 프레임)
     const total = frame / 2 + 3 + lat + frame / 2;
@@ -1088,6 +1090,23 @@ setInterval(() => {
   else setStatus('연결 중', 'wait');
   $('hLat').textContent = fresh ? ms(pingRtt) : '-';
 }, 1000);
+</script>
+<script>
+// ===== 기기 판별 — 모바일(주 입력이 터치)일 때만 모바일 파일을 불러옴. PC는 요청조차 안 함 =====
+(() => {
+  let dev = 'auto';
+  try { dev = localStorage.getItem('rc_dev') || 'auto'; } catch {}
+  const sel = document.getElementById('devMode');
+  sel.value = dev;
+  sel.onchange = () => { try { localStorage.setItem('rc_dev', sel.value); } catch {} location.reload(); };
+  const mobile = dev === 'mobile' || (dev === 'auto' && matchMedia('(pointer: coarse) and (hover: none)').matches);
+  if (!mobile) return;
+  document.documentElement.classList.add('m');
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'mobile.css'; document.head.appendChild(l);
+  const a = document.createElement('script'); a.src = 'mobile_core.js';
+  a.onload = () => { const b = document.createElement('script'); b.src = 'mobile.js'; document.body.appendChild(b); };
+  document.body.appendChild(a);
+})();
 </script>
 </body>
 </html>
