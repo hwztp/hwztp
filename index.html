@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>SRMOH v10 - 클라이언트 (조작하는 PC)</title>
+<title>SRMOH v11 - 클라이언트 (조작하는 PC)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
@@ -169,7 +169,7 @@
     화질 제한 <b id="hQlr">-</b><br>
     소리 <b id="hAud">-</b><br>
     추정 화면 지연 <b id="hTot">-</b><br>
-    <span style="color:#888">SRMOH v10</span>
+    <span style="color:#888">SRMOH v11</span>
   </div>
 </div>
 <script>
@@ -779,14 +779,14 @@ $('brNum').onchange = () => {
   syncBr();
 };
 $('brAuto').onchange = () => syncBr();
-$('pcType').onchange = async () => { saveSettings(); await pickVc(); sendCfg(); $('pcType').blur(); };   // 접속 중이면 호스트가 인코더를 새 코덱으로 다시 엶
+$('pcType').onchange = async () => { saveSettings(); await pickVc(); sendCfg(); $('pcType').blur(); };   // 접속 중이면 호스트가 새 코덱·박자로 바꿈
 $('hudOn').onchange = () => { $('hud').classList.toggle('off', !$('hudOn').checked); saveSettings(); };   // 바로 적용
 $('setBtn').onclick = () => { $('set').classList.toggle('open'); $('files').classList.remove('open'); };
 
 // 호스트에 보내는 화질 설정 (연결 중에도 바로 바뀜)
 function cfgObj(){
   const dpr = window.devicePixelRatio || 1;
-  return {vc: fastVc, br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
+  return {vc: fastVc, pc: $('pcType').value, br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
           vw: Math.round(stage.clientWidth * dpr), vh: Math.round(stage.clientHeight * dpr)};
 }
 function sendCfg(){ sendC({t:'cfg', ...cfgObj()}); }
