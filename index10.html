@@ -96,6 +96,7 @@
 <div id="bar">
   <span class="grp"><span class="lbl">방 이름</span><input id="room" size="12"></span>
   <span class="grp"><span class="lbl">비밀번호</span><input id="pw" type="password" size="12"></span>
+  <span class="grp"><span class="lbl">이 PC</span><select id="pcType"><option value="hamoni">하모니KR용 (H.264)</option><option value="win">윈도우컴용 (HEVC)</option></select></span>
   <button id="join" class="pri">접속</button>
   <button id="ctl" class="pri" disabled>조작 시작</button>
   <span class="grp"><span class="lbl">조작 방식</span><select id="cmode" class="seg"><option value="overlay">오버레이 (빠름)</option><option value="lock">마우스 잠금 (게임용)</option></select></span>
@@ -508,13 +509,26 @@ function closePc(){ if (pc){ try { pc.close(); } catch {} } pc = dcC = dcM = dcF
 
 // ---------- 고속 경로: WebTransport 데이터그램 → FEC 복구 → WebCodecs(H.264) → 캔버스 ----------
 // 호스트 video/fec.h와 같은 형식: 머리 16바이트(프레임 번호, 조각 번호, 데이터 조각 수, 패리티 수, 플래그, 서버 시각, 길이) + 조각 1000바이트
-const VH = 16, VCH = 1000, VCODEC = 'avc1.64002a';
+const VH = 16, VCH = 1000, VCODEC = 'avc1.64002a', VHEVC = 'hvc1.1.6.L153.B0';
+let fastVc = 'h264';   // 호스트에 요청할 고속 경로 코덱. 실제 코덱은 키프레임을 보고 정함(호스트가 HEVC를 못 열면 H.264로 옴)
+// "윈도우컴용"이고 이 브라우저가 HEVC를 하드웨어로 풀 수 있을 때만 HEVC
+async function pickVc(){
+  fastVc = 'h264';
+  if ($('pcType').value !== 'win' || !window.VideoDecoder) return;
+  try { if ((await VideoDecoder.isConfigSupported({codec: VHEVC, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware'})).supported) fastVc = 'h265'; } catch {}
+}
+// 키프레임의 첫 NAL이 HEVC VPS(40 01)면 HEVC (H.264 키프레임은 SPS 67로 시작)
+function isHevc(d){
+  for (let i = 0; i + 4 < d.length; i++) if (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 1) return d[i + 3] === 0x40 && d[i + 4] === 0x01;
+  return false;
+}
 const cv = $('cv'), cx = cv.getContext('2d', {alpha: false, desynchronized: true});   // desynchronized: 화면 합성을 덜 기다림 (지원하는 곳만)
 let fast = null, fastFailAt = 0, connPath = '', fastW = 0, fastH = 0;
 const fv = $('fv');
 async function fastUsable(){
   if (!hostInfo || !hostInfo.wt || $('path').value !== 'fast' || !window.WebTransport || !window.VideoDecoder) return false;
   if (Date.now() - fastFailAt < 30000) return false;   // 방금 실패했으면 잠시 기존 경로만
+  await pickVc();
   try { return (await VideoDecoder.isConfigSupported({codec: VCODEC, optimizeForLatency: true})).supported; } catch { return false; }
 }
 function showFast(on){
@@ -628,13 +642,19 @@ function frameDone(F, fid, f){
   fastDecode(F, data, f.key, f.ts);
 }
 function fastDecode(F, data, key, ts){
+  if (key){   // 코덱이 바뀌었으면(설정 변경·호스트가 H.264로 되돌림) 디코더를 새로
+    const vc = isHevc(data) ? 'h265' : 'h264';
+    if (F.vc !== vc){ F.vc = vc; try { F.dec && F.dec.close(); } catch {} F.dec = null; }
+  }
   if (!F.dec || F.dec.state === 'closed'){
     if (!key){   // 디코더는 키프레임부터 시작해야 함
       if (performance.now() - F.kfAt > 1500){ F.kfAt = performance.now(); F.send({t: 'kf'}); }
       return;
     }
     F.dec = new VideoDecoder({output: fr => fastDraw(F, fr), error: () => { F.dec = null; }});
-    F.dec.configure({codec: VCODEC, optimizeForLatency: true, hardwareAcceleration: F.hw || 'no-preference'});
+    // HEVC는 크로미움에 소프트웨어 디코더가 없어 하드웨어만
+    const hw = F.vc === 'h265' ? 'prefer-hardware' : F.hw || ($('pcType').value === 'win' ? 'prefer-hardware' : 'no-preference');
+    F.dec.configure({codec: F.vc === 'h265' ? VHEVC : VCODEC, optimizeForLatency: true, hardwareAcceleration: hw});
   }
   const id = ++F.cn;
   if (F.pend.size > 120) F.pend.clear();
@@ -676,11 +696,11 @@ function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보�
   // 디코딩이 밀리기 시작하면(평균 150ms 넘음) 쌓인 걸 버리고 새 키프레임부터 다시. 처음 한 번은 하드웨어/소프트웨어 디코더를 바꿔 봄
   if (dec != null && dec > 150 && now - (F.resetAt || 0) > 4000){
     F.resetAt = now;
-    if (!F.hwTried){ F.hwTried = 1; F.hw = F.hw === 'prefer-software' ? 'prefer-hardware' : 'prefer-software'; }
+    if (!F.hwTried && F.vc !== 'h265'){ F.hwTried = 1; F.hw = F.hw === 'prefer-software' ? 'prefer-hardware' : 'prefer-software'; }
     try { F.dec && F.dec.close(); } catch {}
     F.dec = null; F.pend.clear(); F.kfAt = 0;
   }
-  $('hCodec').textContent = 'H264 · WebCodecs(' + ({'prefer-software': '소프트웨어', 'prefer-hardware': '하드웨어'}[F.hw] || '자동') + ') ← NVENC';
+  $('hCodec').textContent = (F.vc === 'h265' ? 'HEVC' : 'H264') + ' · WebCodecs(' + ({'prefer-software': '소프트웨어', 'prefer-hardware': '하드웨어'}[F.vc === 'h265' ? 'prefer-hardware' : F.hw] || '자동') + ') ← NVENC';
   $('hRes').textContent = fastW + '×' + fastH; $('hFps').textContent = Math.round(fps);
   $('hBit').textContent = (kbps >= 1000 ? (kbps / 1000).toFixed(1) + ' Mbps' : Math.round(kbps) + ' kbps')
                           + (F.srv.br ? ` (목표 ${(F.srv.br / 1000).toFixed(1)}${F.srv.auto ? ' 자동' : ''})` : '');
@@ -732,7 +752,7 @@ let brKbps = 8000;
 function loadSettings(){
   let s = {};
   try { s = JSON.parse(localStorage.getItem('rc_set') || '{}'); } catch {}
-  for (const k of ['qmode', 'fps', 'codec', 'relayT', 'path', 'scale', 'turnUrl', 'turnUser', 'turnPass']) if (s[k]) $(k).value = s[k];
+  for (const k of ['pcType', 'qmode', 'fps', 'codec', 'relayT', 'path', 'scale', 'turnUrl', 'turnUser', 'turnPass']) if (s[k]) $(k).value = s[k];
   if (typeof s.brAuto === 'boolean') $('brAuto').checked = s.brAuto;
   if (s.br >= BR_MIN && s.br <= BR_MAX) brKbps = s.br;
   if (typeof s.hud === 'boolean') $('hudOn').checked = s.hud;
@@ -740,7 +760,7 @@ function loadSettings(){
   syncBr();
 }
 function saveSettings(){
-  try { localStorage.setItem('rc_set', JSON.stringify({qmode: $('qmode').value, fps: $('fps').value, codec: $('codec').value, relayT: $('relayT').value, path: $('path').value,
+  try { localStorage.setItem('rc_set', JSON.stringify({pcType: $('pcType').value, qmode: $('qmode').value, fps: $('fps').value, codec: $('codec').value, relayT: $('relayT').value, path: $('path').value,
                                                          scale: $('scale').value, brAuto: $('brAuto').checked, br: brKbps,
                                                          hud: $('hudOn').checked, turnUrl: $('turnUrl').value,
                                                          turnUser: $('turnUser').value, turnPass: $('turnPass').value})); } catch {}
@@ -759,13 +779,14 @@ $('brNum').onchange = () => {
   syncBr();
 };
 $('brAuto').onchange = () => syncBr();
+$('pcType').onchange = async () => { saveSettings(); await pickVc(); sendCfg(); $('pcType').blur(); };   // 접속 중이면 호스트가 인코더를 새 코덱으로 다시 엶
 $('hudOn').onchange = () => { $('hud').classList.toggle('off', !$('hudOn').checked); saveSettings(); };   // 바로 적용
 $('setBtn').onclick = () => { $('set').classList.toggle('open'); $('files').classList.remove('open'); };
 
 // 호스트에 보내는 화질 설정 (연결 중에도 바로 바뀜)
 function cfgObj(){
   const dpr = window.devicePixelRatio || 1;
-  return {br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
+  return {vc: fastVc, br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
           vw: Math.round(stage.clientWidth * dpr), vh: Math.round(stage.clientHeight * dpr)};
 }
 function sendCfg(){ sendC({t:'cfg', ...cfgObj()}); }
