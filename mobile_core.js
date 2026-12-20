@@ -1,4 +1,4 @@
-// SRMOH v11 모바일: 화면·전송과 무관한 순수 계산 (node 시험 가능). 시간은 모두 인자로 받음.
+// SRMOH v12 모바일: 화면·전송과 무관한 순수 계산 (node 시험 가능). 시간은 모두 인자로 받음.
 (function(){
 const C = {TAP_MS: 250, TAP_PX: 10, DBL_MS: 300, HOLD_MS: 500, CLS_PX: 12, ZMIN: 1, ZMAX: 4, DEAD: 0.25};
 

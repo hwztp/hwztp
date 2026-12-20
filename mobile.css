@@ -1,4 +1,4 @@
-/* SRMOH v11 모바일 전용 — 모든 규칙은 html.m 아래 (PC에는 이 파일 자체를 불러오지 않음) */
+/* SRMOH v12 모바일 전용 — 모든 규칙은 html.m 아래 (PC에는 이 파일 자체를 불러오지 않음) */
 html.m, html.m body{height:100dvh;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html.m input, html.m textarea, html.m select{-webkit-user-select:text;user-select:text}
 html.m button{touch-action:manipulation}
