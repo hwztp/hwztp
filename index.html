@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>SRMOH v12 - 클라이언트 (조작하는 PC)</title>
+<title>SRMOH X - 클라이언트 (조작하는 PC)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;800&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
@@ -59,8 +59,8 @@
   /* 화면 영역 */
   #stage{position:relative;flex:1;min-height:0;width:100%;background:#000}
   #stage:fullscreen{width:100vw;height:100vh}
-  #vid,#cv,#fv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-  #cv,#fv{display:none}
+  #vid,#cv,#fv,#gl{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #cv,#fv,#gl{display:none}
   #pad{position:absolute;inset:0;pointer-events:none}
 
   /* 설정창 */
@@ -111,6 +111,8 @@
   <div class="row"><b>화질 방식</b>
     <select id="qmode"><option value="detail">선명 (글자·작업용)</option><option value="motion">부드러움 (게임·영상용)</option></select>
   </div>
+  <label class="row"><input type="checkbox" id="warp"> <b>화면 선반영 (실험)</b></label>
+  <small>마우스 잠금 모드의 3D 게임에서 마우스를 돌리면 호스트를 기다리지 않고 화면을 먼저 돌려요. 감도는 몇 초 움직이면 스스로 맞추고, 화면이 마우스를 안 따라가면 저절로 꺼져요. 클릭·걷기는 빨라지지 않고, 게임 조준점은 돌리는 동안 살짝 흔들려요 (가운데 작은 점이 실제 조준 위치).</small>
   <div class="row">FPS <select id="fps"><option value="60">60</option><option value="30">30</option></select>
     코덱 <select id="codec"><option value="auto">자동</option><option value="h265">H.265</option><option value="h264">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option></select>
     내장 중계 <select id="relayT"><option value="auto">자동 (UDP 우선)</option><option value="tcp">TCP만</option></select>
@@ -152,6 +154,7 @@
   <video id="vid" autoplay muted playsinline disablepictureinpicture></video>
   <canvas id="cv"></canvas>
   <video id="fv" autoplay muted playsinline disablepictureinpicture></video>
+  <canvas id="gl"></canvas>
   <audio id="aud" autoplay muted></audio>
   <div id="pad"></div>
   <div id="hint" style="opacity:0"></div>
@@ -169,7 +172,7 @@
     화질 제한 <b id="hQlr">-</b><br>
     소리 <b id="hAud">-</b><br>
     추정 화면 지연 <b id="hTot">-</b><br>
-    <span style="color:#888">SRMOH v12</span>
+    <span style="color:#888">SRMOH X</span>
   </div>
 </div>
 <script>
@@ -532,8 +535,62 @@ async function fastUsable(){
   try { return (await VideoDecoder.isConfigSupported({codec: VCODEC, optimizeForLatency: true})).supported; } catch { return false; }
 }
 function showFast(on){
-  const useV = on && fast && fast.gw;   // video 요소로 보여 주는 중이면 fv, 아니면 캔버스
-  fv.style.display = useV ? 'block' : 'none'; cv.style.display = on && !useV ? 'block' : 'none'; vid.style.display = on ? 'none' : '';
+  const useG = on && fast && fast.glOn, useV = on && !useG && fast && fast.gw;   // 선반영 중이면 gl, video 요소로 보여 주는 중이면 fv, 아니면 캔버스
+  glc.style.display = useG ? 'block' : 'none';
+  fv.style.display = useV ? 'block' : 'none'; cv.style.display = on && !useV && !useG ? 'block' : 'none'; vid.style.display = on ? 'none' : '';
+}
+// ---------- 화면 선반영: 아직 호스트 화면에 반영되지 않은 내 마우스 이동만큼 받은 화면을 먼저 돌려 보여 줌 ----------
+// 프레임과 회전을 같은 그리기 한 번에 넣음 (video + CSS 변환은 둘이 다른 순간에 화면에 나와 떨릴 수 있음)
+const glc = $('gl');
+let glx = null;
+const warpWanted = () => $('warp').checked && !isOverlay();
+function glInit(){
+  if (glx) return glx.isContextLost() ? null : glx;
+  const g = glc.getContext('webgl', {alpha: false, antialias: false, depth: false, desynchronized: true, powerPreference: 'high-performance'});
+  if (!g) return null;
+  const sh = (t, src) => { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(pr, o); };
+  const pr = g.createProgram();
+  sh(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x,-a.y)*.5+.5;gl_Position=vec4(a,0,1);}');
+  // 가로 시야 90도로 보고 카메라 회전만큼 되돌려 읽음. 가운데 이동량은 배운 감도와 정확히 같고 시야각은 가장자리 휘어짐에만 영향
+  sh(g.FRAGMENT_SHADER, `precision highp float;varying vec2 u;uniform sampler2D t;uniform vec2 z;uniform vec4 r;void main(){
+    if(r.x==0.&&r.z==0.){gl_FragColor=texture2D(t,u);return;}
+    vec3 d=vec3((u-.5)*z,z.x*.5);
+    d=vec3(d.x,d.y*r.w-d.z*r.z,d.y*r.z+d.z*r.w); d=vec3(d.x*r.y-d.z*r.x,d.y,d.x*r.x+d.z*r.y);
+    vec4 c=texture2D(t,d.xy/d.z*z.x*.5/z+.5); float m=length((u-.5)*z);
+    gl_FragColor=m<1.6?vec4(1):m<2.8?vec4(0,0,0,1):c;}`);
+  g.linkProgram(pr); g.useProgram(pr);
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+  g.bindAttribLocation(pr, 0, 'a'); const loc = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+  g.bindTexture(g.TEXTURE_2D, g.createTexture());
+  for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+  g.uz = g.getUniformLocation(pr, 'z'); g.ur = g.getUniformLocation(pr, 'r');
+  return glx = g;
+}
+function warpDraw(F){
+  const g = glx, c = F.cur;
+  if (!c) return;
+  if (F.fresh){
+    if (glc.width !== fastW || glc.height !== fastH){ glc.width = fastW; glc.height = fastH; }
+    g.viewport(0, 0, fastW, fastH);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c);
+    g.uniform2f(g.uz, fastW, fastH);
+  }
+  const T = F.tag || {x: tot.x, y: tot.y, gx: 0, gy: 0}, w = F.wp || (F.wp = {gx: 0, gy: 0});
+  w.gx += (T.gx - w.gx) * .1; w.gy += (T.gy - w.gy) * .1;   // 감도가 켜지고 꺼질 때 화면이 튀지 않게 서서히
+  if (Math.abs(w.gx) < 1e-7) w.gx = 0; if (Math.abs(w.gy) < 1e-7) w.gy = 0;
+  const lim = v => Math.max(-.15, Math.min(.15, v));   // 이보다 많이 어긋나면 가장자리가 너무 비므로 화면의 15%까지만
+  const ax = Math.atan(2 * lim(w.gx * (tot.x - T.x))), ay = Math.atan(2 * lim(w.gy * (tot.y - T.y)) * fastH / fastW);
+  if (!F.fresh && ax === F.ax && ay === F.ay) return;
+  F.fresh = 0; F.ax = ax; F.ay = ay;
+  g.uniform4f(g.ur, Math.sin(ax), Math.cos(ax), Math.sin(ay), Math.cos(ay));
+  g.drawArrays(g.TRIANGLES, 0, 3);
+}
+function warpLoop(F){ if (fast !== F || !F.glOn) return; warpDraw(F); requestAnimationFrame(() => warpLoop(F)); }
+function warpTag(d){   // 호스트 fast/video.cpp add_warp_tag와 같은 형식 (프레임 끝 20바이트)
+  const n = d.length - 20;
+  if (n <= 0 || d[n + 16] !== 83 || d[n + 17] !== 88 || d[n + 18] !== 87 || d[n + 19] !== 49) return null;
+  const v = new DataView(d.buffer, d.byteOffset + n, 16);
+  return {x: v.getFloat32(0, true), y: v.getFloat32(4, true), gx: v.getFloat32(8, true), gy: v.getFloat32(12, true)};
 }
 async function fastOpen(info){
   const wt = new WebTransport(info.url, {serverCertificateHashes: [{algorithm: 'sha-256', value: Uint8Array.from(atob(info.hash), c => c.charCodeAt(0))}]});
@@ -575,6 +632,7 @@ function fastClose(F){
   if (!F) return;
   if (fast === F){ fast = null; showFast(false); }
   try { F.dec && F.dec.state !== 'closed' && F.dec.close(); } catch {}
+  if (F.cur){ F.cur.close(); F.cur = null; }
   if (F.trk){ try { F.trk.stop(); } catch {} if (fv.srcObject && fv.srcObject.getTracks()[0] === F.trk) fv.srcObject = null; }
   try { F.wt.close(); } catch {}
 }
@@ -639,9 +697,10 @@ function frameDone(F, fid, f){
   for (const id of [...F.frames.keys()]) if (((fid - id) & 0xffff) < 0x8000) F.frames.delete(id);
   const data = new Uint8Array(f.n);
   for (let i = 0; i < f.k; i++) data.set(f.parts[i].subarray(0, Math.min(VCH, f.n - i * VCH)), i * VCH);
-  fastDecode(F, data, f.key, f.ts);
+  const tag = warpTag(data);
+  fastDecode(F, tag ? data.subarray(0, f.n - 20) : data, f.key, f.ts, tag);
 }
-function fastDecode(F, data, key, ts){
+function fastDecode(F, data, key, ts, tag){
   if (key){   // 코덱이 바뀌었으면(설정 변경·호스트가 H.264로 되돌림) 디코더를 새로
     const vc = isHevc(data) ? 'h265' : 'h264';
     if (F.vc !== vc){ F.vc = vc; try { F.dec && F.dec.close(); } catch {} F.dec = null; }
@@ -658,7 +717,7 @@ function fastDecode(F, data, key, ts){
   }
   const id = ++F.cn;
   if (F.pend.size > 120) F.pend.clear();
-  F.pend.set(id, {ts, t0: performance.now()});
+  F.pend.set(id, {ts, tag, t0: performance.now()});
   try { F.dec.decode(new EncodedVideoChunk({type: key ? 'key' : 'delta', timestamp: id, data})); } catch { F.dec = null; }
 }
 function fastDraw(F, fr){
@@ -666,8 +725,13 @@ function fastDraw(F, fr){
   // 디코더 안에 2프레임 넘게 밀려 있으면 이건 그리지 않고 버림. 이 클라이언트는 초당 ~50장이 한계라 안 버리면 지연이 1초까지 쌓임(실측)
   if (F.pend.size > 2){ fr.close(); F.st.skip++; return; }
   fastW = fr.displayWidth; fastH = fr.displayHeight;
-  const t1 = performance.now();
-  if (F.gw){
+  const t1 = performance.now(), wantG = !!(warpWanted() && glInit());
+  if (wantG !== !!F.glOn){ F.glOn = wantG; if (F.cur){ F.cur.close(); F.cur = null; } showFast(true); if (wantG) requestAnimationFrame(() => warpLoop(F)); }
+  if (wantG){
+    if (F.cur) F.cur.close();
+    F.cur = fr; F.tag = p && p.tag; F.fresh = 1;
+    warpDraw(F);   // 다음 화면 갱신을 기다리지 않고 바로 (그 뒤로는 갱신마다 최신 마우스로 다시)
+  } else if (F.gw){
     // 앞 프레임을 아직 넘기는 중이면 이건 버림 (줄 세우면 그만큼 지연이 쌓임). 넘긴 프레임은 받는 쪽이 닫음
     if (F.gwBusy){ fr.close(); F.st.skip++; return; }
     F.gwBusy = 1;
@@ -689,7 +753,7 @@ function fastDraw(F, fr){
 function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보고 (FEC 비율·자동 비트레이트 조절용)
   const F = fast, s = F.st, now = performance.now(), p = F.prev || {...s, out: 0, bytes: 0, lost: 0, rec: 0, decMs: 0, decN: 0, lat: 0, latN: 0, t: now - 1000};
   const dt = Math.max((now - p.t) / 1000, 0.2), d = k => s[k] - p[k];
-  F.send({t: 'st', lost: d('lost'), rec: d('rec')});
+  F.send({t: 'st', lost: d('lost'), rec: d('rec'), out: d('out'), skip: F.prev ? d('skip') : 0});
   F.prev = {...s, t: now};
   const fps = d('out') / dt, kbps = 8 * d('bytes') / dt / 1000, dec = d('decN') ? d('decMs') / d('decN') : null, lat = d('latN') ? d('lat') / d('latN') : null;
   $('hCon').textContent = '고속 직통 · WebTransport UDP'; $('hCon').className = 'ok';
@@ -706,10 +770,10 @@ function fastHud(){   // 상태창 + 호스트에 1초마다 수신 상태 보�
                           + (F.srv.br ? ` (목표 ${(F.srv.br / 1000).toFixed(1)}${F.srv.auto ? ' 자동' : ''})` : '');
   $('hLoss').textContent = `놓친 프레임 ${d('lost')} · FEC 복구 ${d('rec')}` + (F.srv.fec ? ` · 여분 1/${F.srv.fec}` : '');
   const out = d('out');
-  $('hJb').textContent = `${F.gw ? 'video 표시' : '캔버스 그리기'} ${out ? (d('drawMs') / out).toFixed(1) : '-'} ms · 밀려서 버림 ${d('skip')}`; $('hDec').textContent = ms(dec);
+  $('hJb').textContent = `${F.glOn ? '선반영 ' + (F.wp && F.wp.gx ? '작동 중' : '감도 배우는 중') : F.gw ? 'video 표시' : '캔버스 그리기'} ${out ? (d('drawMs') / out).toFixed(1) : '-'} ms · 밀려서 버림 ${d('skip')}`; $('hDec').textContent = ms(dec);
   const k = F.srv.kin;   // 진단: 키가 호스트에 도착하기까지 (클라이언트→호스트 편도, 지난 1초)
   if (k && k[0]) $('hRtt').textContent = `${$('hRtt').textContent.split(' · 키')[0]} · 키 도착 평균 ${Math.round(k[1] / k[0])} / 최대 ${Math.round(k[2])} ms · 스트림이 먼저 ${k[3]}/${k[0]}`;
-  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = (F.srv.dd ? '호스트 대기열 버림 ' + F.srv.dd + '/초' : '없음') + (F.srv.drops ? ` (누적 ${F.srv.drops})` : '');
+  $('hEnc').textContent = 'NVENC (초저지연)'; $('hQlr').textContent = (F.srv.dd ? '네트워크가 밀려 건너뜀 ' + F.srv.dd + '/초' : '없음') + (F.srv.cap < +$('fps').value ? ` · 이 PC에 맞춰 ${F.srv.cap}fps` : '') + (F.srv.drops ? ` (누적 ${F.srv.drops})` : '');
   $('hQlr').className = F.srv.dd ? 'bad' : '';
   if (lat != null){
     const frame = 1000 / +$('fps').value;   // 캡처 대기(반 프레임) + 인코딩(약 3ms, 측정 안 함) + 측정값 + 화면 표시(반 프레임)
@@ -755,6 +819,7 @@ function loadSettings(){
   for (const k of ['pcType', 'qmode', 'fps', 'codec', 'relayT', 'path', 'scale', 'turnUrl', 'turnUser', 'turnPass']) if (s[k]) $(k).value = s[k];
   if (typeof s.brAuto === 'boolean') $('brAuto').checked = s.brAuto;
   if (s.br >= BR_MIN && s.br <= BR_MAX) brKbps = s.br;
+  if (typeof s.warp === 'boolean') $('warp').checked = s.warp;
   if (typeof s.hud === 'boolean') $('hudOn').checked = s.hud;
   $('hud').classList.toggle('off', !$('hudOn').checked);
   syncBr();
@@ -762,7 +827,7 @@ function loadSettings(){
 function saveSettings(){
   try { localStorage.setItem('rc_set', JSON.stringify({pcType: $('pcType').value, qmode: $('qmode').value, fps: $('fps').value, codec: $('codec').value, relayT: $('relayT').value, path: $('path').value,
                                                          scale: $('scale').value, brAuto: $('brAuto').checked, br: brKbps,
-                                                         hud: $('hudOn').checked, turnUrl: $('turnUrl').value,
+                                                         hud: $('hudOn').checked, warp: $('warp').checked, turnUrl: $('turnUrl').value,
                                                          turnUser: $('turnUser').value, turnPass: $('turnPass').value})); } catch {}
 }
 function syncBr(from){
@@ -781,12 +846,14 @@ $('brNum').onchange = () => {
 $('brAuto').onchange = () => syncBr();
 $('pcType').onchange = async () => { saveSettings(); await pickVc(); sendCfg(); $('pcType').blur(); };   // 접속 중이면 호스트가 새 코덱·박자로 바꿈
 $('hudOn').onchange = () => { $('hud').classList.toggle('off', !$('hudOn').checked); saveSettings(); };   // 바로 적용
+$('warp').onchange = () => { saveSettings(); sendCfg(); };
+$('cmode').addEventListener('change', () => sendCfg());   // 선반영은 마우스 잠금에서만
 $('setBtn').onclick = () => { $('set').classList.toggle('open'); $('files').classList.remove('open'); };
 
 // 호스트에 보내는 화질 설정 (연결 중에도 바로 바뀜)
 function cfgObj(){
   const dpr = window.devicePixelRatio || 1;
-  return {vc: fastVc, pc: $('pcType').value, br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0,
+  return {vc: fastVc, pc: $('pcType').value, br: $('brAuto').checked ? 0 : brKbps, scale: $('scale').value, codec: $('codec').value, fps: +$('fps').value, hint: $('qmode').value, wt: fast ? 1 : 0, warp: warpWanted() ? 1 : 0,
           vw: Math.round(stage.clientWidth * dpr), vh: Math.round(stage.clientHeight * dpr)};
 }
 function sendCfg(){ sendC({t:'cfg', ...cfgObj()}); }
